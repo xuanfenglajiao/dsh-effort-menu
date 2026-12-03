@@ -29,6 +29,8 @@ window.__ModuleLoader__.load({
       'menu.searchModels': '搜索模型',
       'menu.noMatches': '没有符合条件的模型',
       'menu.closeAll': '收起全部模型',
+      'menu.back': '返回',
+      'menu.close': '关闭',
       'provider.account': 'DeepSeek 账号',
       'trigger.fallback': '请选择模型',
       'trigger.selectAria': '请选择模型',
@@ -55,6 +57,8 @@ window.__ModuleLoader__.load({
       'menu.searchModels': 'Search models',
       'menu.noMatches': 'No models match your search',
       'menu.closeAll': 'Close all models',
+      'menu.back': 'Back',
+      'menu.close': 'Close',
       'provider.account': 'DeepSeek Account',
       'trigger.fallback': 'Select model',
       'trigger.selectAria': 'Select model',
@@ -98,6 +102,12 @@ window.__ModuleLoader__.load({
 .es-providerChevron{width:14px;height:14px;flex:none;color:var(--dsw-alias-label-caption,var(--dsw-alias-label-secondary));transition:transform .18s ease}
 .es-flyout{box-sizing:border-box;position:fixed;z-index:1101;width:280px;max-width:calc(100vw - 24px);max-height:min(480px,calc(100vh - 24px));display:flex;flex-direction:column;padding:6px;border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-specific-input-major,var(--dsw-alias-bg-overlay));box-shadow:var(--dsw-elevation-prominent,0 18px 48px rgba(0,0,0,.45));color:var(--dsw-alias-label-primary);font-size:var(--es-font);line-height:var(--es-line);overflow:hidden}
 .es-flyout:focus{outline:none}
+.es-paneHeader{flex:none;display:flex;align-items:center;gap:4px;min-height:calc(32px + var(--dsh-content-font-delta,0px));padding:0 2px 6px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.es-paneIconButton{flex:none;display:grid;place-items:center;width:26px;height:26px;margin:0;padding:0;border:0;border-radius:7px;background:0 0;color:var(--dsw-alias-label-secondary,var(--dsw-alias-label-tertiary));cursor:pointer;outline:none}
+@media (hover:hover){.es-paneIconButton:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}
+.es-paneIconButton:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary))}
+.es-paneTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;font-size:var(--es-font);font-weight:500;line-height:var(--es-line);color:var(--dsw-alias-label-primary)}
+.es-paneBody{display:flex;flex-direction:column;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:6px 2px 2px}
 .es-search{flex:none;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:calc(34px + var(--dsh-content-font-delta,0px));margin:0;padding:4px 4px 8px;border:0;border-radius:0;border-bottom:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary)}
 
 .es-searchIcon{flex:none;width:15px;height:15px;color:var(--dsw-alias-label-secondary,var(--dsw-alias-label-tertiary))}
@@ -200,6 +210,23 @@ window.__ModuleLoader__.load({
           'aria-hidden': true,
         },
         h('path', { d: 'M6 12L9.29289 8.70711C9.68342 8.31658 9.68342 7.68342 9.29289 7.29289L6 4' }),
+      );
+    }
+
+    function chevronLeft({ className, size } = {}) {
+      return h(
+        'svg',
+        {
+          className,
+          width: size || 14,
+          height: size || 14,
+          viewBox: '0 0 16 16',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1,
+          'aria-hidden': true,
+        },
+        h('path', { d: 'M10 12L6.70711 8.70711C6.31658 8.31658 6.31658 7.68342 6.70711 7.29289L10 4' }),
       );
     }
 
@@ -941,6 +968,9 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState(null);
       // True while the all-models flyout is shown to the right of the menu.
       const [showAll, setShowAll] = React.useState(false);
+      // A keyed detail pane contributed through conversation.input.model.pane (agent teamwork is
+      // the first one). While set, the menu shows the pane instead of its normal content.
+      const [pane, setPane] = React.useState(null);
       const [flyoutPos, setFlyoutPos] = React.useState(null);
       // The all-models search box filters its list by model name; provider headings survive.
       const [query, setQuery] = React.useState('');
@@ -1028,6 +1058,7 @@ window.__ModuleLoader__.load({
         setOpen(false);
         setPosition(null);
         setShowAll(false);
+        setPane(null);
         setError(null);
         if (restoreFocus && triggerRef.current !== null) triggerRef.current.focus({ preventScroll: true });
       };
@@ -1035,13 +1066,14 @@ window.__ModuleLoader__.load({
       // Opening reads the latest selection and loader through a ref so a stale render can never
       // decide what the menu shows.
       const latestRef = React.useRef(null);
-      latestRef.current = { current, load };
+      latestRef.current = { current, load, open, directory };
       const openMenu = () => {
         const latest = latestRef.current;
         lastActionRef.current = 'load';
         setPosition(null);
         setOpen(true);
         setShowAll(false);
+        setPane(null);
         setError(null);
         setRecent(seedRecent(readRecentModels(), latest.current));
         if (triggerRef.current !== null) triggerRef.current.focus({ preventScroll: true });
@@ -1209,6 +1241,27 @@ window.__ModuleLoader__.load({
         setShowAll(true);
       };
 
+      /** Return from a keyed detail pane to the menu, handing focus back to the row that opened it. */
+      const leavePane = () => {
+        const key = pane === null ? null : pane.key;
+        setPane(null);
+        if (key === null) return;
+        window.requestAnimationFrame(() => {
+          const menu = menuRef.current;
+          if (menu === null) return;
+          const escaped = String(key).replace(/["\\]/g, '\\$&');
+          const row = menu.querySelector('[data-model-menu-pane="' + escaped + '"]');
+          if (row !== null) row.focus({ preventScroll: true });
+        });
+      };
+
+      /** Show one keyed pane contributed to the model menu (agent teamwork and later entries). */
+      const openPane = (next) => {
+        if (next === null || next === undefined || locked) return;
+        setShowAll(false);
+        setPane(next);
+      };
+
       /** Resolves true when the level was saved, so the slider knows whether to keep it. */
       const submitEffort = (index) => {
         const level = levels[index];
@@ -1240,23 +1293,49 @@ window.__ModuleLoader__.load({
       };
 
       /**
-       * Switch model and leave every popover open; they close only on an outside click, Escape or
-       * the flyout's close button. The effort level in use carries over when the new model offers
-       * it, otherwise the new model's highest level is requested.
+       * Report a failed model switch. The choice already closed the menu, so it opens again with
+       * the error, leaving focus where it is. A failure that belongs to another directory (the
+       * composer moved to another session meanwhile) is dropped rather than shown there.
+       */
+      const showSelectionFailure = (owner, message) => {
+        const latest = latestRef.current;
+        if (latest === null || latest.directory !== owner) return;
+        lastActionRef.current = 'select';
+        if (!latest.open) {
+          setPosition(null);
+          setShowAll(false);
+          setPane(null);
+          setRecent(seedRecent(readRecentModels(), latest.current));
+          setOpen(true);
+        }
+        setError(message);
+      };
+
+      /**
+       * Switch model, closing the menu as soon as the choice is made. Waiting for the selectModel
+       * reply made the menu flicker: a pending switch dims every model row and locks the slider, and
+       * the session projection, which lands before the reply, restores them with the new check mark
+       * and recent row, all on screen just before the menu vanished. The trigger spinner shows the
+       * switch in flight instead. The effort level in use carries over when the new model offers it,
+       * otherwise the new model's highest level is requested.
        */
       const chooseModel = (group, model) => {
         // Any selection in flight blocks a switch, an effort save included (the rows stay enabled
         // during one), so two selections never race in the session.
         if (busy || locked) return;
-        if (current !== null && current !== undefined && current.provider === group.id && current.model === model.id) return;
+        if (current !== null && current !== undefined && current.provider === group.id && current.model === model.id) {
+          close();
+          return;
+        }
         lastActionRef.current = 'select';
-        setError(null);
         const selection = { provider: group.id, model: model.id };
         // An explicit "Default" on a model that advertises levels must stay a default choice;
         // only a model without level metadata falls back to the last level used elsewhere.
         const inheritedEffort = reasoning !== undefined && reasoning !== null ? effectiveEffort : (effectiveEffort ?? readLastEffort());
         const effort = effortForModel(model, inheritedEffort);
         if (effort !== undefined) selection.reasoningEffort = effort;
+        const owner = directory;
+        close();
         select(selection).then(
           (result) => {
             if (result === undefined || result.ok) {
@@ -1264,14 +1343,15 @@ window.__ModuleLoader__.load({
               setRecent((list) => promoteRecent(list, group.id, model.id));
               return;
             }
-            setError(
+            showSelectionFailure(
+              owner,
               result.error !== undefined && result.error.code === 'session/writer-held'
                 ? t('error.sessionInUse')
                 : t('error.action', { message: result.error === undefined ? String(result) : result.error.code + ': ' + result.error.message }),
             );
           },
           (failure) => {
-            setError(t('error.action', { message: failure instanceof Error ? failure.message : String(failure) }));
+            showSelectionFailure(owner, t('error.action', { message: failure instanceof Error ? failure.message : String(failure) }));
           },
         );
       };
@@ -1487,17 +1567,71 @@ window.__ModuleLoader__.load({
               locked: locked || busy,
               dismiss: () => close(),
               reportFailure: (message) => setError(message),
+              openPane,
             }),
         error === null ? null : h('div', { className: 'es-error' }, h('span', { className: 'es-errorText' }, error)),
       );
+
+      // Keyed detail panes replace the menu body while open, mirroring the shipped selector's
+      // drill-in behavior. A back button keeps the keyboard path obvious; Escape does the same.
+      const paneView =
+        pane === null
+          ? null
+          : h(
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { className: 'es-paneHeader' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'es-paneIconButton',
+                    'aria-label': t('menu.back'),
+                    title: t('menu.back'),
+                    onClick: leavePane,
+                  },
+                  h(chevronLeft, {}),
+                ),
+                h('span', { className: 'es-paneTitle' }, pane.title),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'es-paneIconButton',
+                    'aria-label': t('menu.close'),
+                    title: t('menu.close'),
+                    onClick: () => close(),
+                  },
+                  h(closeIcon, {}),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'es-paneBody' },
+                typeof renderSlot === 'function'
+                  ? renderSlot(
+                      'conversation.input.model.pane',
+                      {
+                        locked: locked || busy,
+                        dismiss: () => close(),
+                        reportFailure: (message) => setError(message),
+                      },
+                      { entryKey: pane.key },
+                    )
+                  : null,
+              ),
+              error === null ? null : h('div', { className: 'es-error' }, h('span', { className: 'es-errorText' }, error)),
+            );
 
       const menu = h(
         'div',
         {
           ref: menuRef,
           className: 'es-menu',
-          role: 'menu',
-          'aria-label': t('menu.aria'),
+          role: pane === null ? 'menu' : 'group',
+          'aria-label': pane === null ? t('menu.aria') : pane.title,
           style:
             position === null
               ? { left: 0, top: 0, visibility: 'hidden' }
@@ -1507,7 +1641,8 @@ window.__ModuleLoader__.load({
           onKeyDown: (event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              if (showAll) closeAllModelsFlyout();
+              if (pane !== null) leavePane();
+              else if (showAll) closeAllModelsFlyout();
               else close();
               return;
             }
@@ -1523,7 +1658,7 @@ window.__ModuleLoader__.load({
             items[next].focus();
           },
         },
-        rootPane,
+        pane === null ? rootPane : paneView,
       );
 
       // Hidden until measured, so the first frame never shows it at the wrong place.
@@ -1619,7 +1754,8 @@ window.__ModuleLoader__.load({
             if (!open) return;
             if (event.key === 'Escape') {
               event.preventDefault();
-              if (showAll) closeAllModelsFlyout();
+              if (pane !== null) leavePane();
+              else if (showAll) closeAllModelsFlyout();
               else close();
               return;
             }

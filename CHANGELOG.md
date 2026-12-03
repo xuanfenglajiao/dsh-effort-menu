@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- Choosing a model now closes the model menu and the all-models flyout as soon as the model is clicked, so the rows no longer dim and brighten again just before the menu disappears. The trigger spinner shows the switch in flight, and a failed switch reopens the menu with its error.
+- The model menu now forwards `openPane` to options-slot entries and renders keyed `conversation.input.model.pane` entries on DSH releases that use the pane-based model menu, so the agent-team summary opens its settings instead of doing nothing.
+
 ## 1.3.0
 
 - Works with the agent-teamwork switch that DSH `0.2.2-rc.3` added to the model menu: it is rendered below the thinking slider again, and hidden for subagent sessions as before.
